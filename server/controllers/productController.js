@@ -148,7 +148,7 @@ export const updateProductById = async (req, res) => {
         }
         
         if("offerPrice" in productData) {
-            if (typeof productData.offerPrice !== "number" || productData.offerPrice < 0) {
+            if (typeof productData.offerPrice !== "number" || productData.offerPrice < 0 || productData.offerPrice > productData.price) {
                 return res.status(400).json({ success: false, message: "Invalid offer price" });
             }
         }
@@ -156,6 +156,18 @@ export const updateProductById = async (req, res) => {
         if("inStock" in productData) {
             if (typeof productData.inStock !== "boolean") {
                 return res.status(400).json({ success: false, message: "Invalid stock value" });
+            }
+        }
+
+        if ("category" in productData) {
+            if (
+                typeof productData.category !== "string" ||
+                productData.category.trim().length === 0
+            ) {
+                return res.status(400).json({
+                success: false,
+                message: "Category must be a non-empty string",
+                });
             }
         }
 
@@ -188,10 +200,10 @@ export const updateProductById = async (req, res) => {
             name: productData.name ?? existingProduct.name,
             description: productData.description ?? existingProduct.description,
             price: productData.price ?? existingProduct.price,
-            offerPrice: productData.offerPrice ?? existingProduct.offer_price,
+            offerPrice: productData.offerPrice ?? existingProduct.offerPrice,
             image: imageUrl,
             category: productData.category ?? existingProduct.category,
-            inStock: productData.inStock ?? existingProduct.in_stock,
+            inStock: productData.inStock ?? existingProduct.inStock,
         }
 
         const updated = await updateProductByIdDb(id,mergedProduct)

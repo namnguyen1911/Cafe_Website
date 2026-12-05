@@ -73,14 +73,6 @@ export const createUser = async ({
 };
 
 export const updateUserCart = async (userId, cartItems) => {
-  /* const {rows} = await pool.query(
-    `UPDATE users
-     SET cart_items = $2::jsonb, updated_at = NOW()
-     WHERE id = $1
-     RETURNING id, cart_items, updated_at`,
-    [id, JSON.stringify(cartItems || {})]
-  );
-  return rows[0] || null; */
   const client = await pool.connect();
 
   try {
@@ -175,4 +167,12 @@ export const findCartItemsByUserId = async (userId) => {
   `,[userId]);
 
   return Object.fromEntries(rows.map((row) => [row.product_id, row.quantity]));
+};
+
+export const clearCartItemsByUserIdTx = async (client, userId) => {
+  await client.query(
+    `DELETE FROM cart_items
+     WHERE user_id = $1`,
+    [userId]
+  );
 };

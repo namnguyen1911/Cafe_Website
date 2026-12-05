@@ -23,17 +23,15 @@ export const createProduct = async (product) => {
 
         const {rows} = await client.query(
             `INSERT INTO products 
-            (id, name, description, price, offer_price, image, category, in_stock)
+            (id, name, price, offer_price, category, in_stock)
             VALUES
-            ($1,$2,$3::jsonb,$4,$5,$6::jsonb,$7,$8)
+            ($1,$2,$3,$4,$5,$6)
             RETURNING id, name, price, offer_price, category, in_stock, created_at, updated_at`,
             [
                 product._id,
                 clean(product.name),
-                JSON.stringify(description),
                 Number(product.price),
                 Number(product.offerPrice),
-                JSON.stringify(image),
                 clean(product.category),
                 product.inStock ?? true,
             ]
@@ -90,22 +88,18 @@ export const updateProductByIdDb = async (id, productData) => {
         const { rows } = await client.query(
             `UPDATE products
              SET name = $2,
-                 description = $3::jsonb,
-                 price = $4,
-                 offer_price = $5,
-                 image = $6::jsonb,
-                 category = $7,
-                 in_stock = $8,
+                 price = $3,
+                 offer_price = $4,
+                 category = $5,
+                 in_stock = $6,
                  updated_at = NOW()
              WHERE id = $1
              RETURNING id, name, price, offer_price, category, in_stock, created_at, updated_at`,
             [
                 id,
                 clean(productData.name),
-                JSON.stringify(description),
                 Number(productData.price),
                 Number(productData.offerPrice),
-                JSON.stringify(image),
                 clean(productData.category),
                 productData.inStock ?? true,
             ]
@@ -173,7 +167,7 @@ export const updateProductStock = async (id, inStock) => {
         `UPDATE products
          SET in_stock = $2, updated_at = NOW()
          WHERE id = $1
-         RETURNING id, name, description, price, offer_price, image, category, in_stock, created_at, updated_at`,
+         RETURNING id`,
          [id,inStock]
     )
 

@@ -24,6 +24,7 @@ export const placeOrderCOD = async (req, res) => {
       paymentType: "COD",
       isPaid: false,
       items: orderItems,
+      clearCart: true
     });
 
     return res.status(200).json({ success: true, message: "Order Placed Successfully" });

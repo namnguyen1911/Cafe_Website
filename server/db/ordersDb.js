@@ -1,5 +1,6 @@
 import { pool } from "../configs/db.js";
 import crypto from "crypto"
+import { clearCartItemsByUserIdTx } from "./usersDb.js";
 
 export const createOrderWithItemsTx = async ({
   orderId,
@@ -10,6 +11,7 @@ export const createOrderWithItemsTx = async ({
   paymentType = "COD",
   isPaid = false,
   items,
+  clearCart = false
 }) => {
   const client = await pool.connect();
 
@@ -56,6 +58,10 @@ export const createOrderWithItemsTx = async ({
       values
     );
 
+    if(clearCart) {
+      await clearCartItemsByUserIdTx(client, userId);
+    }
+
     await client.query("COMMIT");
     return order;
   } catch (err) {
@@ -69,25 +75,30 @@ export const createOrderWithItemsTx = async ({
 export const findOrdersByUserId = async (userId) => {
   const { rows } = await pool.query(
     `SELECT 
-      o.id                  AS order_id,
-      o.user_id,
-      o.address_id,
-      o.amount,
-      o.status,
-      o.payment_type,
-      o.is_paid,
-      o.created_at          AS order_created_at,
-      o.updated_at          AS order_updated_at,
-      oi.product_id,
-      oi.quantity           AS item_quantity,
-      oi.product_name       AS product_name,
-      oi.unit_price         AS product_price,
-      oi.unit_offer_price   AS product_offer_price,
-      p.image               AS product_image,
-      p.category            AS product_category
+     o.id                  AS order_id,
+     o.user_id,
+     o.address_id,
+     o.amount,
+     o.status,
+     o.payment_type,
+     o.is_paid,
+     o.created_at          AS order_created_at,
+     o.updated_at          AS order_updated_at,
+     oi.product_id,
+     oi.quantity           AS item_quantity,
+     oi.product_name       AS product_name,
+     oi.unit_price         AS product_price,
+     oi.unit_offer_price   AS product_offer_price,
+     COALESCE(images.items, '[]'::jsonb) AS product_image,
+     p.category            AS product_category
      FROM orders o 
      JOIN order_items oi ON oi.order_id = o.id
      JOIN products p ON p.id = oi.product_id
+     LEFT JOIN LATERAL (
+       SELECT jsonb_agg(pi.image_url ORDER BY pi.sort_order) AS items
+       FROM product_images pi
+       WHERE pi.product_id = p.id
+     ) images ON TRUE
      WHERE o.user_id = $1
      ORDER BY o.created_at DESC, oi.created_at ASC`,
     [userId]
@@ -154,12 +165,17 @@ export const findAllOrders = async () => {
       oi.product_name       AS product_name,
       oi.unit_price         AS product_price,
       oi.unit_offer_price   AS product_offer_price,
-      p.image               AS product_image,
+      COALESCE(images.items, '[]'::jsonb) AS product_image,
       p.category            AS product_category
      FROM orders o
      JOIN addresses a ON a.id = o.address_id
      JOIN order_items oi ON oi.order_id = o.id
      JOIN products p ON p.id = oi.product_id
+     LEFT JOIN LATERAL (
+       SELECT jsonb_agg(pi.image_url ORDER BY pi.sort_order) AS items
+       FROM product_images pi
+       WHERE pi.product_id = p.id
+     ) images ON TRUE
      ORDER BY o.created_at DESC, oi.created_at ASC`
   );
 
