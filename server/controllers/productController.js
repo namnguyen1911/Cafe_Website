@@ -210,6 +210,9 @@ export const updateProductById = async (req, res) => {
 
         res.status(200).json({success:true,message:"Product updated", product: updated})
     } catch (error) {
+        if (error.constraint === "products_sales_require_positive_stock") {
+            return res.status(409).json({success: false, message: error.message});
+        }
         console.log(error.message);
         res.status(500).json({success:false, message: error.message})
     }
@@ -240,6 +243,9 @@ export const changeStock = async (req, res) => {
 
         res.status(200).json({success: true, message: "Stock Updated"})
     } catch (error) {
+        if (error.constraint === "products_sales_require_positive_stock") {
+            return res.status(409).json({success: false, message: error.message});
+        }
         console.log(error.message);
         res.status(500).json({success:false, message: error.message})
     }

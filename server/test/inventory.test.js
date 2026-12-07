@@ -28,7 +28,7 @@ test("inventory migration and seller API preserve balances and history", { skip:
     const instance = app.listen(0, "127.0.0.1", () => resolve(instance));
   });
   try {
-    for (const migration of ["001_init", "002_normalize_schema", "003_drop_legacy_cart_and_product_columns", "004_add_product_inventory"]) {
+    for (const migration of ["001_init", "002_normalize_schema", "003_drop_legacy_cart_and_product_columns", "004_add_product_inventory", "005_disable_sales_at_zero_stock"]) {
       await pool.query(await readFile(new URL("../sql/" + migration + ".sql", import.meta.url), "utf8"));
     }
     await pool.query(`INSERT INTO products (id,name,price,offer_price,category,in_stock)
@@ -69,8 +69,18 @@ test("inventory migration and seller API preserve balances and history", { skip:
     const history = await (await fetch(base + "/movements?productId=p", { headers: auth })).json();
     assert.equal(history.movements.length, 3);
     assert.equal(history.movements.find(({ type }) => type === "opening").before, null);
+    await pool.query("UPDATE products SET in_stock = TRUE WHERE id = 'p'");
     assert.equal((await adjust("correction", 0, { expectedQuantity: 5 })).status, 200);
-    assert.equal((await list()).summary.out, 1);
+    const depleted = await list();
+    assert.equal(depleted.summary.out, 1);
+    assert.equal(depleted.products[0].salesEnabled, false);
+    await assert.rejects(pool.query("UPDATE products SET in_stock = TRUE WHERE id = 'p'"), {
+      constraint: "products_sales_require_positive_stock",
+    });
+    assert.equal((await adjust("restock", 3)).status, 200);
+    assert.equal((await list()).products[0].salesEnabled, false);
+    await pool.query("UPDATE products SET in_stock = TRUE WHERE id = 'p'");
+    assert.equal((await list()).products[0].salesEnabled, true);
   } finally {
     await new Promise((resolve) => server.close(resolve));
     await pool.end();

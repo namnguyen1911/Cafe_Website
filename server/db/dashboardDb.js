@@ -48,7 +48,7 @@ WITH bounds AS (
          sum(quantity) AS units, sum(value) AS value
   FROM lines WHERE period = 'current' GROUP BY product_id
 ), catalog AS (
-  SELECT p.id, p.name, p.category, p.in_stock,
+  SELECT p.id, p.category,
          (SELECT image_url FROM product_images WHERE product_id = p.id ORDER BY sort_order LIMIT 1) AS image
   FROM products p
 ), series AS (
@@ -82,9 +82,9 @@ SELECT jsonb_build_object(
     SELECT t.product_id AS id, t.name, t.units, t.value::text AS value, c.image
     FROM product_totals t LEFT JOIN catalog c ON c.id = t.product_id ORDER BY t.units DESC, t.product_id LIMIT 5
   ) x), '[]'),
-  'lowestSellingProducts', COALESCE((SELECT jsonb_agg(x ORDER BY x.units, x.id) FROM (
-    SELECT c.id, c.name, c.image, c.in_stock AS "inStock", COALESCE(t.units, 0) AS units, COALESCE(t.value, 0)::text AS value
-    FROM catalog c LEFT JOIN product_totals t ON t.product_id = c.id ORDER BY units, c.id LIMIT 5
+  'topProductsByValue', COALESCE((SELECT jsonb_agg(to_jsonb(x) - 'sort_value' ORDER BY x.sort_value DESC, x.id) FROM (
+    SELECT t.product_id AS id, t.name, c.image, t.units, t.value::text AS value, t.value AS sort_value
+    FROM product_totals t LEFT JOIN catalog c ON c.id = t.product_id ORDER BY t.value DESC, t.product_id LIMIT 5
   ) x), '[]'),
   'topCustomers', COALESCE((SELECT jsonb_agg(to_jsonb(x) - 'sort_value' ORDER BY x.sort_value DESC, x.id) FROM (
     SELECT s.user_id AS id, u.name, count(*) AS "orderCount", sum(s.amount)::text AS "orderValue",

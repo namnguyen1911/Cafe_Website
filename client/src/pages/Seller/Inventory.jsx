@@ -26,7 +26,7 @@ function Thumbnail({ src, name }) {
 function Table({ headers, children, label }) {
   return <div className="overflow-x-auto" tabIndex={0} role="region" aria-label={label}>
     <table className="w-full text-left text-sm">
-      <thead className="whitespace-nowrap bg-stone-50 text-stone-600"><tr>{headers.map((header) => <th scope="col" key={header} className={'p-3 ' + (['Stock', 'Threshold'].includes(header) ? 'text-right' : '')}>{header}</th>)}</tr></thead>
+      <thead className="whitespace-nowrap bg-stone-50 text-stone-600"><tr>{headers.map((header) => <th scope="col" key={header} className={'p-3 ' + (header === 'Stock' ? 'text-right' : '')}>{header}</th>)}</tr></thead>
       <tbody className="divide-y divide-stone-100">{children}</tbody>
     </table>
   </div>;
@@ -71,7 +71,6 @@ function Details({ product, axios, currency, revision, refresh, close }) {
   const [quantity, setQuantity] = useState('');
   const [reason, setReason] = useState('');
   const [note, setNote] = useState('');
-  const [threshold, setThreshold] = useState(String(product.threshold ?? ''));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   useEffect(() => {
@@ -84,25 +83,22 @@ function Details({ product, axios, currency, revision, refresh, close }) {
   const next = mode === 'restock' ? product.quantity + Number(quantity) : mode === 'remove' ? product.quantity - Number(quantity) : Number(quantity);
   const valid = validCount(quantity) && reason.trim() && next >= 0 && next <= 2147483647
     && (!['restock', 'remove'].includes(mode) || Number(quantity) > 0);
-  async function save(event, updateThreshold = false) {
+  async function save(event) {
     event.preventDefault();
-    if (busy || (updateThreshold ? !validCount(threshold) : !valid)) return;
+    if (busy || !valid) return;
     setBusy(true);
     setError('');
     try {
-      if (updateThreshold) await axios.patch(path + '/threshold', { threshold: Number(threshold) });
-      else {
-        const body = { type: mode, quantity: Number(quantity), reason, note,
+      const body = { type: mode, quantity: Number(quantity), reason, note,
           ...(mode === 'correction' ? { expectedQuantity: product.quantity } : {}) };
-        const key = JSON.stringify(body);
-        if (retry.current?.key !== key) retry.current = { key, id: crypto.randomUUID() };
-        await axios.post(path + '/adjust', { ...body, requestId: retry.current.id });
-        retry.current = null;
-        setQuantity('');
-        setReason('');
-        setNote('');
-      }
-      toast.success(updateThreshold ? 'Threshold updated' : 'Stock adjustment recorded');
+      const key = JSON.stringify(body);
+      if (retry.current?.key !== key) retry.current = { key, id: crypto.randomUUID() };
+      await axios.post(path + '/adjust', { ...body, requestId: retry.current.id });
+      retry.current = null;
+      setQuantity('');
+      setReason('');
+      setNote('');
+      toast.success('Stock adjustment recorded');
       refresh();
     } catch (failure) {
       setError(failure.response?.data?.message || 'Could not save inventory. Try again.');
@@ -121,7 +117,7 @@ function Details({ product, axios, currency, revision, refresh, close }) {
     <div className="space-y-4 p-4">
       <section className={card + ' space-y-2 text-sm'}>
         <Badge status={product.status} />
-        <p>Stock: {product.quantity ?? 'Not counted'} / Threshold: {product.threshold ?? '-'}</p>
+        <p>Stock: {product.quantity ?? 'Not counted'}</p>
         <p>Sales availability: {product.salesEnabled ? 'Enabled' : 'Disabled'}</p>
         <p>Inventory updated: {date(product.updatedAt)}</p>
       </section>
@@ -141,11 +137,6 @@ function Details({ product, axios, currency, revision, refresh, close }) {
         {quantity !== '' && next < 0 && <p className="text-red-800">Cannot remove more than the available stock.</p>}
         <button className={primary} disabled={busy || !valid}>Confirm adjustment</button>
       </form>
-      {product.quantity !== null && <form className={card + ' flex flex-wrap items-end gap-2'} onSubmit={(event) => save(event, true)}>
-        <label className="grid gap-1 text-sm">Low-stock threshold<input className={control} required type="number" min={0} max="2147483647" step={1}
-          value={threshold} onChange={(event) => setThreshold(event.target.value)} /></label>
-        <button className={control} disabled={busy || !validCount(threshold)}>Save threshold</button>
-      </form>}
       <MovementHistory axios={axios} revision={revision} productId={product.id} />
     </div>
   </dialog>;
@@ -217,8 +208,8 @@ export default function Inventory() {
       const text = String(value ?? '');
       return '"' + (/^(?:\s*[=+@-]|[\t\r\n])/.test(text) ? "'" : '') + text.replaceAll('"', '""') + '"';
     };
-    const rows = [['Product', 'ID', 'Category', 'Stock', 'Threshold', 'Status', 'Sales enabled', 'Updated at'],
-      ...matching.map((p) => [p.name, p.id, p.category, p.quantity, p.threshold, labels[p.status], p.salesEnabled, p.updatedAt])];
+    const rows = [['Product', 'ID', 'Category', 'Stock', 'Status', 'Sales enabled', 'Updated at'],
+      ...matching.map((p) => [p.name, p.id, p.category, p.quantity, labels[p.status], p.salesEnabled, p.updatedAt])];
     const url = URL.createObjectURL(new Blob([rows.map((row) => row.map(cell).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' }));
     const link = Object.assign(document.createElement('a'), { href: url, download: 'inventory.csv' });
     link.click();
@@ -235,7 +226,7 @@ export default function Inventory() {
         <div className="flex gap-2"><button className={control} disabled={loading} onClick={refresh}>Refresh</button>
           <button className={control} disabled={loading || Boolean(result?.error) || !matching.length} onClick={exportCsv}>Export CSV</button></div>
       </header>
-      <p className="text-sm text-stone-600">Inventory tracks manual counts. Checkout does not deduct stock, and the sales toggle is separate.</p>
+      <p className="text-sm text-stone-600">Zero stock disables sales. Restocking does not turn sales back on. Checkout does not deduct stock.</p>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">{[
         ['Total products', summary?.total, ''], ['Units in counted stock', summary?.units, null],
         ['Low-stock products', summary?.low, 'low'], ['Out-of-stock products', summary?.out, 'out'],
@@ -281,7 +272,7 @@ export default function Inventory() {
         : result.error ? <p className={card} role="alert">{result.error} <button className="underline" onClick={refresh}>Retry</button></p>
           : !matching.length ? <p className={card}>{products.length ? 'No products match your filters.' : 'No products yet.'}</p>
             : <section className={card + ' space-y-3'}>
-              <Table label="Product inventory" headers={['Product', 'Category', 'Stock', 'Threshold', 'Status', 'Sales availability', 'Updated (Los Angeles)']}>
+              <Table label="Product inventory" headers={['Product', 'Category', 'Stock', 'Status', 'Sales availability', 'Updated (Los Angeles)']}>
                 {matching.slice(first, first + size).map((p) => <tr key={p.id} className="hover:bg-stone-50">
                   <th scope="row" className="p-3"><button type="button" aria-haspopup="dialog"
                     className="flex min-w-36 items-center gap-2 text-left font-medium text-emerald-900 hover:underline focus-visible:outline-2"
@@ -289,10 +280,11 @@ export default function Inventory() {
                     {thumbnail && <Thumbnail key={p.image} src={p.image} name={p.name} />}{p.name}
                   </button></th>
                   <td className="p-3">{p.category}</td><td className="p-3 text-right tabular-nums">{p.quantity ?? '-'}</td>
-                  <td className="p-3 text-right tabular-nums">{p.threshold ?? '-'}</td><td className="p-3"><Badge status={p.status} /></td>
+                  <td className="p-3"><Badge status={p.status} /></td>
                   <td className="p-3">
                     <button type="button" role="switch" aria-checked={p.salesEnabled}
-                      aria-label={`Sales availability for ${p.name}`} disabled={savingAvailability[p.id]}
+                      aria-label={`Sales availability for ${p.name}`} disabled={savingAvailability[p.id] || p.quantity === 0}
+                      title={p.quantity === 0 ? "Restock before enabling sales" : undefined}
                       className={control + ' inline-flex items-center gap-2 whitespace-nowrap'}
                       onClick={() => toggleAvailability(p)}>
                       <span aria-hidden="true" className={`relative h-5 w-9 rounded-full ${p.salesEnabled ? 'bg-emerald-700' : 'bg-stone-400'}`}>

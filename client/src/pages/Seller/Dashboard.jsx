@@ -171,8 +171,8 @@ export default function Dashboard() {
           <Breakdown title="Merchandise value by category" note="Saved item prices grouped by current catalog category." rows={result.salesByCategory} money={money} />
           <Ranking title="Top 5 products by units" rows={result.bestSellingProducts} headers={['Rank', 'Product', 'Units', 'Merchandise']}
             render={(row, index) => [index + 1, thumb(row), qty.format(row.units), money(row.value)]} />
-          <Ranking title="Bottom 5 listed products" rows={result.lowestSellingProducts} headers={['Product', 'Units', 'Merchandise', 'Availability']}
-            render={(row) => [thumb(row), qty.format(row.units), money(row.value), row.inStock ? 'In stock' : 'Out of stock']} />
+          <Ranking title="Top 5 products by value" rows={result.topProductsByValue ?? []} headers={['Rank', 'Product', 'Units', 'Merchandise value']}
+            render={(row, index) => [index + 1, thumb(row), qty.format(row.units), money(row.value)]} />
         </div>
         <Ranking title="Top 5 customers by order value" rows={result.topCustomers} headers={['Rank', 'Customer', 'Orders', 'Order value', 'Average', 'Last order']}
           render={(row, index) => [index + 1, row.name, qty.format(row.orderCount), money(row.orderValue), money(row.averageOrderValue),

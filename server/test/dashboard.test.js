@@ -36,7 +36,7 @@ test("dashboard route rejects unauthenticated requests", async () => {
 });
 
 test("PostgreSQL dashboard reconciles controlled fixtures", { skip: !process.env.DASHBOARD_TEST_DATABASE }, async () => {
-  const url = new URL(process.env.DATABASE_URL);
+  const url = new URL(process.env.DATABASE_URL_LOCAL || process.env.DATABASE_URL);
   const name = process.env.DASHBOARD_TEST_DATABASE;
   assert.ok(["localhost", "127.0.0.1", "[::1]"].includes(url.hostname) && /_test(?:_\d+)?$/.test(name));
   url.pathname = "/" + name;
@@ -60,7 +60,7 @@ test("PostgreSQL dashboard reconciles controlled fixtures", { skip: !process.env
         ('canceled','b',99,'Cancelled','COD',false,'2026-11-01T10:00:00Z'),
         ('next','b',99,'Order placed','COD',false,'2026-11-02T08:00:00Z');
       INSERT INTO order_items (id,order_id,product_id,product_name,quantity,unit_offer_price) VALUES
-        ('i1','cod','p','Old name',1,5), ('i2','cod','p','Old name',2,5), ('i3','paid','p','Old name',1,5);
+        ('i1','cod','p','Old name',1,3), ('i2','cod','p','Old name',2,3), ('i3','paid','z','Premium snapshot',1,10);
     `);
     async function report(day) {
       const p = dashboardPeriods({ preset: "custom", startDate: day, endDate: day }, new Date("2026-11-05T12:00:00Z"));
@@ -73,10 +73,10 @@ test("PostgreSQL dashboard reconciles controlled fixtures", { skip: !process.env
     assert.equal(d.ordersByStatus.reduce((n, x) => n + x.count, 0), 5);
     assert.equal(d.paymentMethods.reduce((n, x) => n + x.count, 0), 5);
     assert.deepEqual(d.customerDistribution, [{ label: "new", count: 1 }, { label: "returning", count: 1 }]);
-    assert.equal(d.salesByCategory[0].value, "20.00");
+    assert.equal(d.salesByCategory[0].value, "19.00");
     assert.equal(d.bestSellingProducts[0].name, "Old name");
     assert.equal(d.bestSellingProducts[0].image, "first");
-    assert.equal(d.lowestSellingProducts[0].units, 0);
+    assert.deepEqual(d.topProductsByValue.map(({ id, value }) => [id, value]), [["z", "10.00"], ["p", "9.00"]]);
     assert.equal(d.topCustomers[0].orderValue, "22.00");
     assert.equal(d.salesPerformance.filter((x) => x.period === "current").length, 25);
     assert.ok(d.salesPerformance.some((x) => Number(x.value) === 0));
@@ -84,6 +84,7 @@ test("PostgreSQL dashboard reconciles controlled fixtures", { skip: !process.env
     assert.equal(empty.summary.current.totalOrders, 0);
     assert.equal(empty.summary.current.averageOrderValue, "0");
     assert.deepEqual(empty.bestSellingProducts, []);
+    assert.deepEqual(empty.topProductsByValue, []);
   } finally {
     await db.query("ROLLBACK");
     await db.end();
