@@ -64,7 +64,7 @@ function MovementHistory({ axios, revision, productId }) {
   </section>;
 }
 
-function Details({ product, axios, currency, revision, refresh, close }) {
+function Details({ product, axios, currency, revision, refresh, close, loading, savingAvailability, onToggleAvailability }) {
   const dialog = useRef(null);
   const retry = useRef(null);
   const [type, setType] = useState(product.quantity === null ? 'opening' : 'restock');
@@ -118,7 +118,20 @@ function Details({ product, axios, currency, revision, refresh, close }) {
       <section className={card + ' space-y-2 text-sm'}>
         <Badge status={product.status} />
         <p>Stock: {product.quantity ?? 'Not counted'}</p>
-        <p>Sales availability: {product.salesEnabled ? 'Enabled' : 'Disabled'}</p>
+        <label className="flex w-fit items-center gap-2 font-medium">
+          <input type="checkbox" className="size-4 accent-emerald-700 focus-visible:outline-2 focus-visible:outline-emerald-700"
+            checked={product.quantity !== 0 && product.salesEnabled}
+            disabled={loading || busy || savingAvailability || !(product.quantity > 0)}
+            aria-describedby="inventory-availability-help"
+            onChange={() => onToggleAvailability(product)} />
+          Item Availability
+        </label>
+        <p id="inventory-availability-help" className="text-xs text-stone-600">
+          {savingAvailability ? 'Saving availability...' : loading ? 'Refreshing stock...' :
+            product.quantity === 0 ? 'Save a restock above zero before enabling sales.' :
+              product.quantity === null ? 'Record a positive opening count to enable this checkbox.' :
+                'Check to make this item available for sale.'}
+        </p>
         <p>Inventory updated: {date(product.updatedAt)}</p>
       </section>
       {error && <p className="text-sm text-red-800" role="alert">{error} <button className="underline" onClick={refresh}>Refresh inventory</button></p>}
@@ -135,7 +148,7 @@ function Details({ product, axios, currency, revision, refresh, close }) {
         <label className="grid gap-1">Note (optional)<textarea className={control} maxLength={500} value={note} onChange={(event) => setNote(event.target.value)} /></label>
         <p aria-live="polite">New stock: {quantity !== '' && next >= 0 && next <= 2147483647 ? next : '-'}</p>
         {quantity !== '' && next < 0 && <p className="text-red-800">Cannot remove more than the available stock.</p>}
-        <button className={primary} disabled={busy || !valid}>Confirm adjustment</button>
+        <button className={primary} disabled={busy || loading || savingAvailability || !valid}>Confirm adjustment</button>
       </form>
       <MovementHistory axios={axios} revision={revision} productId={product.id} />
     </div>
@@ -307,6 +320,7 @@ export default function Inventory() {
       <MovementHistory axios={axios} revision={revision} />
     </div>
     {product && <Details key={product.id} product={product} axios={axios} currency={currency} revision={revision}
+      loading={loading} savingAvailability={savingAvailability[product.id]} onToggleAvailability={toggleAvailability}
       refresh={refresh} close={() => {
         setSelected(null);
         requestAnimationFrame(() => (trigger.current?.isConnected ? trigger.current : heading.current)?.focus());
