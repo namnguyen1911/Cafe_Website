@@ -27,7 +27,7 @@ export const listMovements = async (productId, type) => {
   return rows;
 };
 
-export async function adjustInventory(productId, { requestId, type, quantity, reason, note, expectedQuantity }) {
+export async function adjustInventory(productId, { requestId, type, quantity, reason, note, expectedQuantity, salesEnabled }) {
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
@@ -54,8 +54,13 @@ export async function adjustInventory(productId, { requestId, type, quantity, re
     await client.query(`INSERT INTO inventory_movements(id, product_id, movement_type, previous_quantity, new_quantity,
       quantity_change, requested_quantity, reason, note, changed_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
     [requestId, productId, type, before, after, before === null ? null : after - before, quantity, reason, note, process.env.SELLER_EMAIL]);
+    const appliedAvailability = salesEnabled === undefined ? undefined : salesEnabled && after > 0;
+    if (appliedAvailability !== undefined) {
+      await client.query("UPDATE products SET in_stock = $2, updated_at = NOW() WHERE id = $1 AND in_stock IS DISTINCT FROM $2",
+        [productId, appliedAvailability]);
+    }
     await client.query("COMMIT");
-    return { replayed: false };
+    return { replayed: false, salesEnabled: appliedAvailability };
   } catch (error) {
     await client.query("ROLLBACK");
     if (error.code === "23505") throw createHttpError(409, "This adjustment request ID was already used.");

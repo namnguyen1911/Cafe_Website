@@ -31,14 +31,15 @@ export const getMovements = handler(async ({ query }) => {
 });
 
 export const postAdjustment = handler(async ({ params, body }) => {
-  const { requestId, type, quantity, reason, note = "", expectedQuantity } = body ?? {};
+  const { requestId, type, quantity, reason, note = "", expectedQuantity, salesEnabled } = body ?? {};
   if (typeof requestId !== "string" || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(requestId)
       || !types.includes(type) || !integer(quantity) || (["restock", "remove"].includes(type) && quantity === 0)
       || typeof reason !== "string" || !reason.trim() || reason.trim().length > 100
-      || typeof note !== "string" || note.trim().length > 500 || (type === "correction" && !integer(expectedQuantity))) {
+      || typeof note !== "string" || note.trim().length > 500 || (type === "correction" && !integer(expectedQuantity))
+      || (salesEnabled !== undefined && typeof salesEnabled !== "boolean")) {
     throw createHttpError(400, "Enter a valid quantity and reason.");
   }
-  return adjustInventory(params.productId, { requestId, type, quantity, reason: reason.trim(), note: note.trim(), expectedQuantity });
+  return adjustInventory(params.productId, { requestId, type, quantity, reason: reason.trim(), note: note.trim(), expectedQuantity, salesEnabled });
 });
 
 export const patchThreshold = handler(async ({ params, body }) => {

@@ -81,6 +81,12 @@ test("inventory migration and seller API preserve balances and history", { skip:
     assert.equal((await list()).products[0].salesEnabled, false);
     await pool.query("UPDATE products SET in_stock = TRUE WHERE id = 'p'");
     assert.equal((await list()).products[0].salesEnabled, true);
+    assert.equal((await adjust("correction", 50, { expectedQuantity: 3, salesEnabled: false })).status, 200);
+    assert.equal((await list()).products[0].salesEnabled, false);
+    assert.equal((await adjust("correction", 0, { expectedQuantity: 50, salesEnabled: true })).status, 200);
+    assert.equal((await list()).products[0].salesEnabled, false);
+    assert.equal((await adjust("restock", 50, { salesEnabled: true })).status, 200);
+    assert.equal((await list()).products[0].salesEnabled, true);
   } finally {
     await new Promise((resolve) => server.close(resolve));
     await pool.end();
