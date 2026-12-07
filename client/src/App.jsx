@@ -17,6 +17,7 @@ import SellerLayout from './pages/Seller/SellerLayout'
 import AddProduct from './pages/Seller/AddProduct'
 import ProductList from './pages/Seller/ProductList'
 import Orders from './pages/Seller/Orders'
+import Inventory from './pages/Seller/Inventory'
 import Loading from './components/Loading'
 
 const Dashboard = lazy(() => import('./pages/Seller/Dashboard'))
@@ -46,6 +47,7 @@ const App = () => {
             <Route path='edit/:id' element={isSeller ? <AddProduct/> : null}/>
             <Route path='product-list' element={<ProductList/>}/>
             <Route path='orders' element={<Orders/>}/>
+            <Route path='inventory' element={<Inventory/>}/>
             <Route path='dashboard' element={<Suspense fallback={<p role="status" className="p-6">Loading analytics...</p>}><Dashboard/></Suspense>}/>
           </Route>
         </Routes>

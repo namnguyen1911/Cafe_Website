@@ -1,0 +1,37 @@
+# Inventory Control Center
+
+## What it does
+
+The seller Inventory sidebar link opens /seller/inventory. The page lists every product, with search, category and stock filters, sorting, paging, filtered CSV export, refresh, and optional thumbnails. Product details open in a dialog with a count preview, adjustment form, threshold edit, and movement history. Global history lists the latest 50 matching movements. No SKU is fabricated.
+
+An uncounted product is not the same as a product with zero units. Record an opening count first. The default threshold is 5. Zero means Out of stock; a positive count at or below the threshold means Low stock. The old sales availability toggle is separate and does not change with these adjustments.
+
+## Data flow
+
+Seller UI -> authenticated Express route -> inventory controller -> PostgreSQL. Mutation routes also require the existing seller CSRF token. Requests use parameterized SQL.
+
+- GET /api/seller/inventory: catalog, first image, stock data, and summary.
+- GET /api/seller/inventory/movements: latest 50 movements, optionally filtered by productId and type.
+- POST /api/seller/inventory/:productId/adjust: opening count, restock, removal, or correction.
+- PATCH /api/seller/inventory/:productId/threshold: change the threshold after an opening count.
+
+The catalog uses a LEFT JOIN so uncounted products remain visible. Adjustments lock the product row, check the request ID, then read inventory under a row lock. PostgreSQL saves the balance and inserts the movement before committing. If inserting the movement fails, the balance update rolls back. The opening movement has no previous count or delta. A correction must include the balance the seller saw; the server rejects it if that balance changed. A repeated request ID with the same operation is acknowledged without a second adjustment.
+
+## Migration and verification
+
+Apply server/sql/004_add_product_inventory.sql to an existing database after migrations 001 through 003, following the usual backup and test procedure. This migration does not backfill stock. It was applied only to a disposable local database during testing, not Neon or the main local database.
+
+From server in PowerShell, to create a new disposable local database for the integration test:
+
+```powershell
+$env:INVENTORY_TEST_DATABASE = 'cafe_inventory_test_' + [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+node --test test/inventory.test.js
+```
+
+The test uses DATABASE_URL_LOCAL if set and rejects remote hosts. It applies all four migrations, tests seller authentication and CSRF, verifies the first image, and covers opening counts, concurrent removals, stale corrections, retry IDs, threshold updates, and rollback on a forced history constraint failure.
+
+## Demo
+
+After applying migration 004 to a demo database, sign in as seller and open Inventory. Open a product, record 3 units with reason Physical count, and refresh. It should appear in Low stock. Restock 10 units and verify the new balance is 13 with a movement from 3 to 13. Attempt to remove 14 units. The form should block it, and the server independently rejects invalid removals. Reopen the history to see only successful changes.
+
+Checkout does not reserve, deduct, or restore stock. COD, Stripe, and order payment verification were intentionally left unchanged. No live browser or payment test was performed for this feature.

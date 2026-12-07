@@ -9,7 +9,7 @@ const date = new Intl.DateTimeFormat(undefined, {
 });
 const amount = new Intl.NumberFormat(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const overview = ['Total orders', 'New orders', 'Preparing', 'Shipped', 'Delivered', 'Cancelled'];
-const columns = ['Order ID', 'Date (Los Angeles)', 'Customer', 'Items', 'Total', 'Method', 'Payment', 'Fulfillment', 'Actions'];
+const columns = ['Order ID', 'Date (Los Angeles)', 'Customer', 'Items', 'Total', 'Method', 'Payment', 'Fulfillment'];
 const panel = 'rounded-xl border border-stone-200 bg-white shadow-sm';
 const control = 'rounded-md border border-stone-300 bg-white px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-emerald-700 disabled:opacity-50';
 const ranges = { '': 'All time', today: 'Today', yesterday: 'Yesterday', week: 'Last 7 days', month30: 'Last 30 days', month: 'This month', custom: 'Custom range' };
@@ -42,8 +42,11 @@ function OrderTable({ orders, currency, onOpen }) {
             const items = itemCount(order);
             const createdAt = order.createdAt && new Date(order.createdAt);
             const method = order.paymentType === 'Online' ? 'Stripe' : order.paymentType === 'COD' ? 'COD' : order.paymentType || 'Unknown';
-            return <tr key={order.id} className="border-t border-stone-100 hover:bg-stone-50">
-              <th scope="row" className="px-4 py-3 text-left font-medium text-emerald-900" ><button type="button" aria-haspopup="dialog" className="hover:underline focus-visible:outline-2" onClick={(event) => onOpen(order, event.currentTarget)}>#{order.id}</button></th>
+            return <tr key={order.id} className="cursor-pointer border-t border-stone-100 hover:bg-stone-50 focus-within:bg-stone-50"
+              onClick={(event) => onOpen(order, event.currentTarget.querySelector('button'))}>
+              <th scope="row" className="px-4 py-3 text-left font-medium text-emerald-900">
+                <button type="button" aria-haspopup="dialog" className="hover:underline focus-visible:outline-2">#{order.id}</button>
+              </th>
               <td className="px-4 py-3 text-stone-600">{createdAt && Number.isFinite(createdAt.getTime()) ? date.format(createdAt) : 'Unavailable'}</td>
               <td className="px-4 py-3">{name}</td>
               <td className="px-4 py-3 text-right tabular-nums">{items ?? '-'}</td>
@@ -51,7 +54,6 @@ function OrderTable({ orders, currency, onOpen }) {
               <td className="px-4 py-3">{method}</td>
               <td className="px-4 py-3"><PaymentBadge paid={order.isPaid} /></td>
               <td className="px-4 py-3 text-xs text-stone-600">Not tracked</td>
-              <td className="px-4 py-3"><button type="button" className={control} aria-haspopup="dialog" onClick={(event) => onOpen(order, event.currentTarget)}>View details</button></td>
             </tr>;
           })}
         </tbody>
