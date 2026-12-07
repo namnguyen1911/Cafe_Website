@@ -1,76 +1,76 @@
-Sau Luc Coffee Roastery Website - Project Report
-This website is live on: https://sauluc-coffee-roastery.vercel.app/
-Seller account: test@gmail.com - saulucocffeeroastery123
+# Sau Luc Coffee Roastery
 
-1. Project Information
-- Project name: Sau Luc Coffee Roastery Website
-- Author: Nam Nguyen
-- Date: Fall Semester 2025
-- Project type: Fullstack web application
+A full-stack e-commerce website for a family-owned coffee roastery. Customers can browse products, manage a cart, save shipping addresses, and place orders using cash on delivery (COD) or Stripe Checkout.
 
-2. Project Overview
-This project builds a fullstack e-commerce website for Sau Luc Coffee, a family-owned roastery that has been operating for decades but is still mainly known only within the local community. The website aims to make the business look more legitimate online, expand its reach beyond nearby neighborhoods, and provide modern online ordering capabilities.
-The system allows customers to browse product information, place online orders, and create accounts, while also helping the business collect and store customer data for future marketing and operational purposes. It also lays the foundation for better inventory management and reporting in the future.
+**Live site:** [Sau Luc Coffee Roastery](https://sauluc-coffee-roastery.vercel.app/)
 
-3. Scope and Implemented Features
-In this version of the project, the main implemented features are:
-- Product management: create and update products.
-- User and seller management with authentication.
-- Online ordering: customers can add products to a cart and place orders.
-- Order tracking: store and view online orders.
+**Author:** Nam Nguyen
 
-These features focus on enabling core e-commerce flows for both customers and sellers.
+**Demo seller account:** test@gmail.com - saulucocffeeroastery123
 
-4. Design and Technology
-The project uses a modern JavaScript-based tech stack:
+## Features
 
-- Frontend: Vite + React + Tailwind CSS for a responsive, component-based user interface.
-- Backend: Node.js with Express for building a RESTful API server.
-- Database: MongoDB for storing users, products, categories, orders, and addresses.
-- Authentication and security:
-  - JWT-based authentication with cookies to manage user vs seller roles.
-  - CSRF protection using tokens in cookies/headers.
-  - CORS whitelist to control which frontends can access the API.
-- File and image handling: Multer is used to handle image uploads, and Cloudinary is used to store and serve product images.
-- Payments: Stripe Checkout is integrated for online payment, with keys and secrets stored in environment variables.
-- Deployment: The frontend is deployed on Vercel, with rewrite rules that forward /api/* requests to the backend. Environment variables are separated into .env for production and .env.local for development.
+- **Storefront:** Product browsing, customer accounts, saved carts for signed-in users, checkout, and order history.
+- **Seller Analytics:** Date ranges and previous-period comparisons, order-value charts, product rankings by units and merchandise value, and PNG/CSV chart exports. Order value is not collected revenue; eligible COD orders can be unpaid.
+- **Order Management:** Search, combined filters, sorting, pagination, filtered CSV, and a details drawer with shipping information and purchase-time prices.
+- **Inventory:** Opening counts, restocks, removals, corrections, low-stock alerts, movement history, and filtered CSV. An uncounted item is distinct from zero stock. Zero stock disables sales; a positive stock adjustment enables sales only if the seller selects Item Availability.
+- **Product Management:** Sellers can add or edit products and manage product images and sales availability.
 
-The main MongoDB collections are:
-- users: stores userId, email, password, name, and cart items.
-- products: stores productId, name, category, description, price, offerPrice, image, stock status, and timestamps.
-- category: stores categoryId and name for product classification.
-- orders: stores orderId, userId, payment type, ordered items, total amount, status, payment flag, and timestamps.
-- addresses: stores shipping and contact information such as name, email, street, city, state, country, zipcode, and phone.
+## Architecture
 
-5. Implementation, Challenges, and Testing
-Implementation highlights:
-- Manually designed and implemented API endpoints for login, logout, authentication, and product fetching.
-- Integrated JWT cookies, CSRF tokens, and CORS configuration to secure cross-origin requests.
-- Connected the frontend React components to backend APIs for product listing, cart operations, and order placement.
+React, Vite, and Tailwind CSS power the frontend. The Express API uses `pg` to connect to PostgreSQL, hosted on Neon in deployment. Cloudinary serves product images, and Stripe handles online payments. Customer and seller sessions use separate JWT cookies and CSRF tokens.
 
-Challenges faced during development included:
-- Improving coding style and organizing files and folders.
-- Learning and configuring Vercel deployment, Stripe integration, and environment variables.
-- Designing clean and consistent API structures.
-- Understanding the overall application architecture (frontend, backend, database, and external services).
-- Learning React and Tailwind CSS from a practical project perspective.
-- Handling cookies across different origins and ensuring authentication works reliably.
+The project migrated from MongoDB to a normalized PostgreSQL schema. Carts, product descriptions, product images, and order lines are stored in related tables. Order lines preserve purchase-time product names and prices. Inventory balances and movement history are saved in one transaction per stock adjustment.
 
-Testing and results:
-- Initial backend endpoints were tested using Postman.
-- During development, the application was tested locally on localhost.
-- After deployment, the production version on Vercel was used for further testing.
-The core use cases work as expected: users can register, log in, add or remove products from the cart, and place orders. Sellers can add and modify products, toggle in-stock/out-of-stock status, and keep track of online orders. Products are displayed with detailed information for customers.
+## Local setup
 
-6. Future Work and Conclusion
-Planned improvements for future versions include:
-- Limit login attempts to reduce brute-force attacks.
-- Restrict product image upload size for performance and storage control.
-- Implement real-time product inventory tracking.
-- Add an About page to tell the story of Sau Luc Coffee.
-- Allow deleting products from the catalog.
-- Generate printable daily, monthly, and yearly reports for sales and operations.
-- Explore inventory updates via barcode scanning and photo-based input from mobile devices.
+1. Install Node.js, npm, and PostgreSQL 16 or newer. The analytics query uses timezone-aware PostgreSQL time buckets.
+2. Create an empty development database. From `server`, apply the migration files in numeric order. For an existing database, back it up and apply **only** migrations it has not already received.
 
-In conclusion, the Sau Luc Coffee Roastery Website successfully delivers a working fullstack e-commerce platform tailored to a local coffee roastery. It provides online ordering, basic customer and product management, and a strong technical foundation for future growth in both features and business scale.
+```powershell
+psql -h localhost -U postgres -d cafe_website -v ON_ERROR_STOP=1 -f .\sql\001_init.sql
+psql -h localhost -U postgres -d cafe_website -v ON_ERROR_STOP=1 -f .\sql\002_normalize_schema.sql
+psql -h localhost -U postgres -d cafe_website -v ON_ERROR_STOP=1 -f .\sql\003_drop_legacy_cart_and_product_columns.sql
+psql -h localhost -U postgres -d cafe_website -v ON_ERROR_STOP=1 -f .\sql\004_add_product_inventory.sql
+psql -h localhost -U postgres -d cafe_website -v ON_ERROR_STOP=1 -f .\sql\005_disable_sales_at_zero_stock.sql
+```
 
+3. Configure `server/.env` locally. Never commit credentials.
+
+| Variables | Purpose |
+| --- | --- |
+| `DATABASE_URL` | PostgreSQL connection used by the API. Use a pooled URL for the deployed Neon backend. |
+| `JWT_SECRET`, `SELLER_EMAIL`, `SELLER_PASSWORD` | Session signing and seller login. Seller credentials are configured on the backend, not stored in the customer table. |
+| `CLIENT_URL`, `CLIENT_URL_ALT` | Allowed frontend origins, including Stripe checkout return URLs. The alternate origin is optional if unused. |
+| `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | Required for product image uploads. |
+| `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | Stripe payment and webhook credentials. Use test-mode credentials for development. |
+
+4. Set `VITE_BACKEND_URL=http://localhost:4000` in `client/.env` for local development. Set `VITE_CURRENCY` to the display symbol you want. Frontend variables must not contain secrets.
+5. Run the backend and frontend in separate PowerShell terminals:
+
+```powershell
+# From server
+npm.cmd ci
+npm.cmd start
+
+# From client, in a second terminal
+npm.cmd ci
+npm.cmd run dev
+```
+
+Open the URL Vite prints, usually `http://localhost:5173`. Open `/seller` to sign in with your configured seller credentials.
+
+## Deploy on Vercel
+
+Use separate Vercel projects rooted at `client` and `server`. Set backend secrets in the backend project's Production environment, configure the frontend origin, and redeploy after changing variables. The client can use `VITE_BACKEND_URL=/` to send same-origin requests through the API rewrite in `client/vercel.json`. Adjust the rewrite if your backend hostname is different.
+
+For Neon, use the direct connection for migrations and the pooled connection as the backend's `DATABASE_URL`. The frontend does not connect to the database. Configure Stripe's hosted webhook at `https://<backend-host>/stripe` and use that endpoint's signing secret.
+
+## Testing
+
+- From `client`: `node --test test/*.test.mjs` and `npm.cmd run build`.
+- From `server`: `node --test test/dashboard.test.js test/inventory.test.js`. Database integration cases require an explicitly selected local test database. See `dashboard_demo_handoff.txt` and `inventory_handoff.txt` for test environment details.
+
+## Current limitations
+
+Inventory changes are manual: checkout does not deduct or reserve stock. Fulfillment tracking and a complete payment/refund ledger are not implemented. Guest carts do not persist through refresh; signed-in carts are stored in PostgreSQL.
