@@ -1,6 +1,6 @@
-import React from 'react'
+import React, { lazy, Suspense } from 'react'
 import Navbar from './components/Navbar'
-import { Route, Routes, useLocation } from 'react-router-dom'
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import Home from './pages/Home'
 import {Toaster} from 'react-hot-toast'
 import Footer from './components/Footer'
@@ -18,6 +18,8 @@ import AddProduct from './pages/Seller/AddProduct'
 import ProductList from './pages/Seller/ProductList'
 import Orders from './pages/Seller/Orders'
 import Loading from './components/Loading'
+
+const Dashboard = lazy(() => import('./pages/Seller/Dashboard'))
 
 const App = () => {
 
@@ -39,10 +41,12 @@ const App = () => {
           <Route path='/my-orders' element={<MyOrder/>}/>
           <Route path='/loader' element={<Loading/>}/>
           <Route path='/seller' element={isSeller ? <SellerLayout/> : <SellerLogin/>}>
-            <Route index element={isSeller ? <AddProduct/> : null}/>
+            <Route index element={<Navigate to="/seller/dashboard" replace />}/>
+            <Route path='add-product' element={<AddProduct/>}/>
             <Route path='edit/:id' element={isSeller ? <AddProduct/> : null}/>
             <Route path='product-list' element={<ProductList/>}/>
             <Route path='orders' element={<Orders/>}/>
+            <Route path='dashboard' element={<Suspense fallback={<p role="status" className="p-6">Loading analytics...</p>}><Dashboard/></Suspense>}/>
           </Route>
         </Routes>
       </div>

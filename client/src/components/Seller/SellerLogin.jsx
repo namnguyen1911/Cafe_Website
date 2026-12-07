@@ -14,7 +14,7 @@ const SellerLogin = () => {
             const {data} = await axios.post('/api/seller/login',{email,password})
             if(data.success) {
                 setIsSeller(true)
-                navigate('/seller')
+                navigate('/seller/dashboard', { replace: true })
             } else {
                 toast.error(data.message)
             }
@@ -25,9 +25,9 @@ const SellerLogin = () => {
     }
     useEffect(() => {
         if(isSeller) {
-            navigate("/seller")
+            navigate("/seller/dashboard", { replace: true })
         }
-    },[isSeller])
+    },[isSeller, navigate])
 
   return !isSeller && (
     <form onSubmit={onSubmitHandler} className='min-h-screen flex items-center text-sm text-gray-600'>

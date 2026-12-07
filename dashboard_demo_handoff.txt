@@ -1,0 +1,70 @@
+# Seller Analytics Dashboard: Implementation and Demo
+
+## What is implemented
+
+Open /seller/dashboard from the Analytics link in the seller sidebar. The dashboard reads PostgreSQL through the authenticated GET /api/seller/dashboard endpoint. It has date presets and a custom range, optional previous-period comparison, refresh and retry controls, six KPI cards, a time-series chart, four breakdown charts, and three ranked tables. The chart slider shows the actual date and value of the selected bucket in each period. No new package or schema migration is required.
+
+## How to start with the seeded test database
+
+Run this in PowerShell from the server folder. The process uses the existing local credentials without changing server/.env. It listens on port 4001 to avoid replacing the normal backend.
+
+```powershell
+@'
+import 'dotenv/config';
+const db = new URL(process.env.DATABASE_URL);
+if (!['localhost', '127.0.0.1', '[::1]'].includes(db.hostname)) throw new Error('Expected local PostgreSQL');
+db.pathname = '/cafe_website_restore_test_1796500451516';
+process.env.DATABASE_URL = db.href;
+process.env.PORT = '4001';
+await import('./server.js');
+'@ | node --input-type=module
+```
+
+In a second PowerShell terminal, from the client folder:
+
+```powershell
+$env:VITE_BACKEND_URL = 'http://localhost:4001'
+npm.cmd run dev -- --port 5173 --strictPort
+```
+
+Open http://localhost:5173/seller/dashboard and log in with the existing seller account. Use localhost consistently in the browser and backend URL. The backend CORS configuration already allows localhost:5173. Stop the demo server when finished; these commands do not change either .env file. Do not use live Stripe payments or seller image uploads during this fixture-based demo.
+
+## Seed data
+
+The restored local test database contains 100 synthetic products, 20 synthetic customer accounts, 160 orders, and 320 order items from the dashboard seed, in addition to any records already in the restored database. Fixture IDs start with dashboard-demo-. At least 25 fixture products have no sales. The order fixtures span recent current and previous windows and include COD, paid online orders, and unpaid/failed online orders. Fixture accounts are not intended for login. Images are optional and no Cloudinary uploads were made.
+
+To rerun the seed, run this from server:
+
+```powershell
+$env:DASHBOARD_TEST_DATABASE = 'cafe_website_restore_test_1796500451516'
+node test/seedDashboard.js
+```
+
+The script guards the database name and host, inserts in one transaction, and uses deterministic IDs so reruns do not duplicate fixtures. It does not reset existing timestamps or move old fixtures into a newer date window. The main database was not seeded.
+
+## What the numbers mean
+
+- Order records count placed orders and online attempts, including payment failures. The status and payment charts use that same population.
+- Order value, buyers, units and rankings use eligible orders: COD plus paid Online, excluding failed and canceled statuses. Order value is not collected revenue. No COD collection or refund ledger is available.
+- Merchandise value sums saved unit offer price times quantity before tax. It does not use current catalog prices. Category labels and thumbnails use the current catalog.
+- Buyer status depends on the earliest eligible purchase in retained history. Top customer rows show names and order aggregates, not contact details.
+- Pending fulfillment is explicitly marked Not tracked. Placement and payment statuses do not establish fulfillment.
+- The server defines periods in America/Los_Angeles. Current periods can be partial; comparisons use the prior comparable period. The chart aligns bucket positions while showing the actual date for each series.
+
+## Verification
+
+- Frontend production build and ESLint for the dashboard page passed.
+- All three backend tests passed, covering date handling, unauthorized requests, and PostgreSQL fixture reconciliation, including the 25-hour fall daylight-saving day.
+- Authenticated HTTP smoke tests against the seeded database passed for all nine presets, invalid inputs, comparison disabled, and breakdown totals reconciling with their KPIs. Seed was rerun without increasing record counts.
+- One EXPLAIN ANALYZE run on the seeded test database took about 2.6 ms of PostgreSQL execution time. This is a local sample, not a production performance target.
+- Browser rendering, keyboard interactions, and live Stripe checkout were not exercised in this pass.
+
+## Professor demo
+
+1. Open Analytics with Last 30 days selected. Compare against the preceding period and inspect a bucket with the chart slider.
+2. Explain why order records can exceed eligible orders and why order value is not collected revenue.
+3. Show buyer distribution, category breakdown, and a zero-sale product in the bottom ranking.
+4. Edit the price of a product that already has an order in the chosen period. Refresh the same dashboard range. Its historical merchandise value and the stored order total should remain unchanged.
+5. Use a custom range with no orders to show the empty state, then switch back to the demo range.
+
+For the earlier architectural analysis, SQL explanation, and full Phase 2 source, see dashboard_phase_1_and_2_report.txt.

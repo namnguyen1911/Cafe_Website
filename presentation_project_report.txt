@@ -1,0 +1,97 @@
+# Cafe E-commerce: PostgreSQL Migration and Seller Tools
+
+## Presentation thesis
+
+The earlier MongoDB version already demonstrated shopping, checkout, and a seller portal. This project preserves those workflows, moves the data to PostgreSQL, and adds two visible seller use cases: business analytics and an order management center. The strongest demo is not that a page looks different; it is that a seller can use reliable historical data to answer questions and investigate orders.
+
+## Suggested slide deck
+
+### 1. Project goal
+- A cafe storefront with catalog, cart, customer accounts, addresses, COD and Stripe checkout, and seller tools.
+- Frontend: React, Vite, React Router, Axios, Tailwind CSS. Backend: Node.js, Express, PostgreSQL via pg. Stripe handles online checkout; Cloudinary stores uploaded product images.
+- This iteration focuses on relational integrity, purchase-time snapshots, and seller workflow.
+
+### 2. Migration timeline
+- 001_init.sql established the PostgreSQL baseline with users, products, addresses, orders, and order items. Some early compatibility fields still used JSONB.
+- 002_normalize_schema.sql added and backfilled normalized cart rows, product description lines, product images, and order-item snapshots. It also added separate first/last name columns and data constraints while preserving existing interfaces.
+- Updated data access and controllers before removing old columns. Kept frontend fields such as product _id and cartItems compatible during the transition.
+- 003_drop_legacy_cart_and_product_columns.sql removed users.cart_items, products.description, and products.image after a dependency audit and tests. It did not remove users.name. Earlier applied migrations were not rewritten.
+- Backup and safety: made a PostgreSQL dump, restored it into a separate database, tested migration 003 there, then applied it to the original local database and ran a browser smoke test.
+
+### 3. Relational model and integrity
+- Users relate to addresses and orders; orders relate to order items; order items reference products.
+- Cart items connect users to products. The unique user/product pair prevents duplicate rows for the same product in a cart, and quantity must be positive.
+- Product descriptions and images have separate child tables with explicit positions, so display order is preserved.
+- Foreign keys and checks catch inconsistent references, invalid quantities, and invalid amounts. Indexes support common joins and lookups.
+- The application can still return arrays and objects in JSON. Normalizing storage does not force the API to expose SQL table shapes.
+
+### 4. Transactions and historical accuracy
+- Creating or editing a product writes its product row and normalized child records together.
+- COD checkout creates the order and order items and clears the normalized cart in the same transaction. If a database step fails, those changes can roll back together.
+- Stripe creates an online order before payment. The webhook marks successful payment and triggers cart clearing after confirmation; payment and fulfillment are separate.
+- Order lines save the name, regular price, and offer price at purchase time. Editing the catalog price later does not change the stored order amount or saved item value.
+- Older snapshots were backfilled from the catalog at migration time; they do not prove the exact original pre-migration price. Images and categories shown from the current catalog are not historical snapshots.
+
+### 5. Seller Analytics Dashboard
+- Seller login lands on /seller/dashboard. Add Product is still available as a separate sidebar page.
+- The authenticated GET /api/seller/dashboard endpoint validates dates and returns SQL aggregates instead of sending raw rows to the browser for reporting.
+- Date presets, custom ranges, and previous-period comparisons use Los Angeles business time. Filters stay at the top while scrolling and apply automatically. The report distinguishes incomplete periods.
+- KPI cards show Order Value, Order Records, Average Order Value, Unique Buyers, Units Ordered, and Pending Fulfillment (not tracked).
+- Breakdowns show recorded status, payment method, new versus returning buyers, and merchandise value by category. Rankings show top products, lowest-selling listed products including zero-sale products, and top customers by order value.
+
+### 6. Explain the numbers correctly
+- Total Order Value is not collected revenue. COD may be unpaid but is eligible; paid online orders are eligible; failed and canceled orders are excluded from eligible sales metrics.
+- Order Records includes online checkout attempts, so it can be higher than the number of eligible purchases. The recorded status and payment method charts reconcile to that population.
+- Sum saved order totals once per order. Joining an order to multiple item rows before summing would inflate the total.
+- Merchandise value uses saved unit offer price times quantity. It can differ from the order total, which may include tax. Category reporting groups by the current catalog category.
+- New versus returning status is based on a buyer's first eligible order within the retained order history.
+
+### 7. Interactive Order Value chart
+- Apache ECharts and echarts-for-react replaced the initial static SVG trend. The dashboard is loaded separately from the storefront bundle.
+- Switch between an emerald gradient area chart and grouped bars without refetching. The comparison is neutral gray and can be toggled using the legend.
+- Tooltips show actual dates for both periods, monetary values, differences, and percentage change when defined. Periods align by bucket position, not by calendar date.
+- Supports zoom, pan, reset zoom, PNG snapshot, and CSV of the full filtered series. Missing counterpart buckets remain distinct from zero values.
+- The separate inspection dropdown and text block were removed at the user's request. Do not claim a dedicated keyboard data inspector remains.
+
+### 8. Seller Order Management Center
+- Replaced individual order cards with a compact table at /seller/orders. The list shows ID, date, customer name, quantities, total, method, payment, and whether fulfillment is tracked. Full contact details are kept out of the table.
+- Search by order ID, name, email, or phone. Combine payment and date filters, sort, paginate at 10/25/50 rows, refresh without reloading, and export all matching rows.
+- Filtered CSV excludes email, phone, and shipping address and guards against formula-like cells. Client-side pagination only limits rendered rows; the API still loads the seller's order list.
+- A read-only drawer opens from the order ID or View details. It shows item snapshots, optional product thumbnails, calculated merchandise subtotal, stored total, payment state, and shipping contact with copy actions. It does not fetch new data or reset the current filters.
+- Unknown activity, payment timestamps, separate tax and delivery amounts, and fulfillment history are not fabricated.
+
+### 9. Testing and demo data
+- The restored test copy was seeded with 100 synthetic products, 20 buyers, 160 orders, and 320 order items, in addition to restored data. Rerunning the seed did not add duplicate fixtures. The main database was not seeded.
+- The backend currently defaults locally to the seeded test database through server/.env. The PostgreSQL dump is a backup file, not a running database. Keep credentials and the backup out of slides and Git.
+- Migration smoke tests covered normalized carts, COD checkout/cart clearing, order images in both API responses, product edit and stock updates. A Stripe test payment and webhook were verified during the migration work. The seller order page did not originally render item thumbnails; the drawer now displays them when available.
+- Analytics verification included PostgreSQL fixtures, seller authorization, all nine date presets, comparison controls, totals reconciliation, and the 25-hour autumn daylight-saving day. A local seeded-query EXPLAIN ANALYZE sample took about 2.6 ms; this is not a production benchmark.
+- Chart and order filter tests passed for missing/zero buckets, CSV behavior, date boundaries, combined filters and sorting. Targeted lint and production builds passed for the chart and order drawer. Browser checks for all chart gestures, downloads, mobile layout, drawer focus and clipboard were not completed.
+
+### 10. Limitations and next steps
+- Fulfillment cards and tabs are intentionally unavailable. Adding more dummy rows cannot enable them: the data model has no dedicated fulfillment state.
+- A future phase could add a separate fulfillment field, transitions, and a real activity log without mixing them with payment status or changing Stripe verification. Seed those stages only in the test database after implementation.
+- Collected revenue, refunds, confirmed COD collection, and payment timestamps require better payment tracking. Do not present order value as revenue.
+- Guest carts are not persistent across refresh in the current UI. This was identified separately from signed-in PostgreSQL cart persistence.
+- If order volume grows enough to make full-list requests expensive, introduce server-side search and pagination and fetch sensitive detail fields on demand.
+
+## Suggested live demo
+
+1. Log in as the seller. Show that Analytics opens first.
+2. Select a range that covers the seeded orders. Use All time if the recent presets no longer cover the fixtures; choose a finite range to show comparison.
+3. Switch Area to Bars, hover a bucket, toggle the previous period, and demonstrate zoom/reset or export.
+4. Open Orders, filter for a payment method, and open an order drawer. Show saved item prices, order total, and separate payment and fulfillment labels.
+5. If using the test database, change the catalog price of a product that already appears on an order. Reopen that order and refresh Analytics. Show that the historical item value and stored total remain unchanged. Do not use live payments for this demonstration.
+6. Close with the main tradeoff: PostgreSQL makes relationships and aggregates explicit, but the UI can only report facts the application actually records.
+
+## References inside the project
+
+- server/sql/001_init.sql, server/sql/002_normalize_schema.sql, server/sql/003_drop_legacy_cart_and_product_columns.sql
+- server/db/usersDb.js, server/db/productsDb.js, server/db/ordersDb.js, server/controllers/orderController.js
+- server/db/dashboardDb.js, server/controllers/dashboardController.js, server/utils/dashboardPeriods.js, server/test/seedDashboard.js
+- client/src/pages/Seller/Dashboard.jsx, client/src/pages/Seller/SalesPerformanceChart.jsx, client/src/pages/Seller/Orders.jsx, client/src/pages/Seller/OrderDetailsDrawer.jsx
+- dashboard_phase_1_and_2_report.txt and dashboard_demo_handoff.txt for more analytics implementation and demo details
+- Git baseline: b47c767 records the completed normalization cleanup. At the time of this report, the subsequent Analytics and Order Management changes were in the working tree.
+
+## Prompt for generating PowerPoint slides
+
+Create a concise 10-slide computer science presentation from this report. Include a before/after relational diagram, a simple COD transaction example, the difference between order value and revenue, and a demo script. For each slide provide a title, 3 to 5 short bullets, a proposed visual, and speaker notes. Clearly separate implemented features, tested behavior, and planned work. Do not invent production statistics or include credentials or real customer data.
