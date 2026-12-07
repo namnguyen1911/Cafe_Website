@@ -152,7 +152,7 @@ function Details({ product, axios, currency, revision, refresh, close }) {
 }
 
 export default function Inventory() {
-  const { axios, currency } = useAppContext();
+  const { axios, currency, fetchProducts } = useAppContext();
   const [filters, setFilters] = useState(empty);
   const [thumbnail, setThumbnail] = useState(false);
   const [size, setSize] = useState(25);
@@ -160,6 +160,7 @@ export default function Inventory() {
   const [revision, setRevision] = useState(0);
   const [result, setResult] = useState(null);
   const [selected, setSelected] = useState(null);
+  const [savingAvailability, setSavingAvailability] = useState({});
   const trigger = useRef(null);
   const heading = useRef(null);
   const refresh = () => setRevision((value) => value + 1);
@@ -192,6 +193,25 @@ export default function Inventory() {
   const first = (visible - 1) * size;
   const product = products.find((row) => row.id === selected);
   function filter(key, value) { setFilters({ ...filters, [key]: value }); setPage(1); }
+  async function toggleAvailability(product) {
+    const { id, salesEnabled } = product;
+    const enabled = !salesEnabled;
+    setSavingAvailability((previous) => ({ ...previous, [id]: true }));
+    try {
+      const { data } = await axios.post('/api/product/stock', { id, inStock: enabled });
+      if (!data.success) throw new Error(data.message || 'Could not update sales availability.');
+      setResult((previous) => previous?.products ? {
+        ...previous,
+        products: previous.products.map((row) => row.id === id ? { ...row, salesEnabled: enabled } : row),
+      } : previous);
+      toast.success(enabled ? 'Product enabled for sale' : 'Product disabled for sale');
+      void fetchProducts();
+    } catch (error) {
+      toast.error(error.response?.data?.message || error.message || 'Could not update sales availability.');
+    } finally {
+      setSavingAvailability((previous) => ({ ...previous, [id]: false }));
+    }
+  }
   function exportCsv() {
     const cell = (value) => {
       const text = String(value ?? '');
@@ -270,7 +290,17 @@ export default function Inventory() {
                   </button></th>
                   <td className="p-3">{p.category}</td><td className="p-3 text-right tabular-nums">{p.quantity ?? '-'}</td>
                   <td className="p-3 text-right tabular-nums">{p.threshold ?? '-'}</td><td className="p-3"><Badge status={p.status} /></td>
-                  <td className="p-3">{p.salesEnabled ? 'Enabled' : 'Disabled'}</td><td className="whitespace-nowrap p-3">{date(p.updatedAt)}</td>
+                  <td className="p-3">
+                    <button type="button" role="switch" aria-checked={p.salesEnabled}
+                      aria-label={`Sales availability for ${p.name}`} disabled={savingAvailability[p.id]}
+                      className={control + ' inline-flex items-center gap-2 whitespace-nowrap'}
+                      onClick={() => toggleAvailability(p)}>
+                      <span aria-hidden="true" className={`relative h-5 w-9 rounded-full ${p.salesEnabled ? 'bg-emerald-700' : 'bg-stone-400'}`}>
+                        <span className={`absolute top-0.5 left-0.5 size-4 rounded-full bg-white motion-safe:transition-transform ${p.salesEnabled ? 'translate-x-4' : 'translate-x-0'}`} />
+                      </span>
+                      {savingAvailability[p.id] ? 'Saving...' : p.salesEnabled ? 'Enabled' : 'Disabled'}
+                    </button>
+                  </td><td className="whitespace-nowrap p-3">{date(p.updatedAt)}</td>
                 </tr>)}
               </Table>
               <nav className="flex flex-wrap items-center gap-2 text-sm" aria-label="Inventory pagination">
